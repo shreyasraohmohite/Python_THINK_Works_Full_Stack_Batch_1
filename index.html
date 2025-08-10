@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Portal</title>
+    <link rel="stylesheet" href="styles/styles.css">
+</head>
+<body>
+    <header>
+        <h1>Job Portal</h1>
+        <select id="roleSelect">
+            <option value="candidate">Candidate</option>
+            <option value="hr">HR</option>
+        </select>
+    </header>
+
+    <main>
+        <!-- Candidate View -->
+        <section id="candidateView">
+            <h2>Available Jobs</h2>
+            <div id="jobsList"></div>
+        </section>
+
+        <!-- HR View -->
+        <section id="hrView" style="display:none;">
+            <h2>HR Dashboard</h2>
+
+            <div>
+                <label for="jobSelect">Select Job:</label>
+                <select id="jobSelect"></select>
+                <button id="loadApplicants">Load Applicants</button>
+            </div>
+
+            <h3>Applicants List</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Skills</th>
+                        <th>Applied At</th>
+                    </tr>
+                </thead>
+                <tbody id="applicantsTable"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+
+        // Switch between HR and Candidate views
+        document.getElementById("roleSelect").addEventListener("change", function() {
+            const role = this.value;
+            if (role === "hr") {
+                document.getElementById("hrView").style.display = "block";
+                document.getElementById("candidateView").style.display = "none";
+                loadJobsForHR();
+            } else {
+                document.getElementById("hrView").style.display = "none";
+                document.getElementById("candidateView").style.display = "block";
+                loadJobsForCandidate();
+            }
+        });
+
+        // Load jobs for candidate view
+        async function loadJobsForCandidate() {
+            const res = await fetch(`${API_BASE}/jobs`);
+            const jobs = await res.json();
+            const container = document.getElementById("jobsList");
+            container.innerHTML = "";
+            jobs.forEach(job => {
+                const div = document.createElement("div");
+                div.className = "job-card";
+                div.innerHTML = `
+                    <h3>${job.title}</h3>
+                    <p><strong>Company:</strong> ${job.company}</p>
+                    <p>${job.description || ""}</p>
+                    <button onclick="applyToJob('${job.id}')">Apply</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Candidate applies to a job
+        async function applyToJob(jobId) {
+            const name = prompt("Enter your name:");
+            const email = prompt("Enter your email:");
+            const phone = prompt("Enter your phone (optional):");
+            const skills = prompt("Enter your skills (comma separated):");
+
+            if (!name || !email) {
+                alert("Name and Email are required!");
+                return;
+            }
+
+            const res = await fetch(`${API_BASE}/jobs/${jobId}/apply`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name,
+                    email,
+                    phone,
+                    skills: skills ? skills.split(",").map(s => s.trim()) : []
+                })
+            });
+
+            if (res.ok) {
+                alert("Application submitted successfully!");
+            } else {
+                alert("Error applying to job.");
+            }
+        }
+
+        // Load jobs into HR dropdown
+        async function loadJobsForHR() {
+            const res = await fetch(`${API_BASE}/jobs`);
+            const jobs = await res.json();
+            const select = document.getElementById("jobSelect");
+            select.innerHTML = "";
+            jobs.forEach(job => {
+                const opt = document.createElement("option");
+                opt.value = job.id;
+                opt.textContent = `${job.title} - ${job.company}`;
+                select.appendChild(opt);
+            });
+        }
+
+        // Load applicants for a job
+        async function loadApplicants() {
+            const jobId = document.getElementById("jobSelect").value;
+            const res = await fetch(`${API_BASE}/hr/jobs/${jobId}/applicants`, {
+                headers: { "X-Role": "hr" }
+            });
+            const applicants = await res.json();
+            const tbody = document.getElementById("applicantsTable");
+            tbody.innerHTML = "";
+            applicants.forEach(app => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${app.applicant.name}</td>
+                    <td>${app.applicant.email}</td>
+                    <td>${app.applicant.phone || "-"}</td>
+                    <td>${app.applicant.skills ? app.applicant.skills.join(", ") : "-"}</td>
+                    <td>${new Date(app.applied_at).toLocaleString()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        document.getElementById("loadApplicants").addEventListener("click", loadApplicants);
+
+        // Initial load for candidate view
+        loadJobsForCandidate();
+    </script>
+</body>
+</html>
